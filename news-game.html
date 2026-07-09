@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>뉴스 진위여부 판별 게임</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+            --text-color: #333333;
+            --correct-color: #4caf50;
+            --incorrect-color: #f44336;
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: var(--text-color);
+        }
+
+        #game-container {
+            width: 100%;
+            max-width: 400px;
+            padding: 20px;
+            box-sizing: border-box;
+            text-align: center;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            padding: 25px;
+            margin-bottom: 25px;
+            transition: background-color 0.4s ease, transform 0.4s ease;
+            min-height: 350px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .card img {
+            max-width: 100%;
+            max-height: 180px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            object-fit: cover;
+        }
+
+        .headline {
+            font-size: 1.3rem;
+            font-weight: bold;
+            line-height: 1.4;
+            word-break: keep-all;
+            margin-bottom: 15px;
+        }
+
+        .reason {
+            font-size: 0.95rem;
+            color: #666;
+            margin-top: 15px;
+            padding: 10px;
+            background-color: rgba(0,0,0,0.03);
+            border-radius: 8px;
+            display: none;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        .btn-container {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+        }
+
+        button {
+            flex: 1;
+            padding: 15px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: opacity 0.2s, transform 0.1s;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        .btn-real {
+            background-color: #2196f3;
+            color: white;
+        }
+
+        .btn-fake {
+            background-color: #ff9800;
+            color: white;
+        }
+
+        .btn-next {
+            background-color: #333;
+            color: white;
+            display: none;
+            width: 100%;
+            margin-top: 15px;
+        }
+
+        /* 상태 스타일 */
+        .correct {
+            background-color: var(--correct-color) !important;
+            color: white !important;
+        }
+        .correct .reason {
+            color: #fff;
+            background-color: rgba(255,255,255,0.2);
+        }
+
+        .incorrect {
+            background-color: var(--incorrect-color) !important;
+            color: white !important;
+        }
+        .incorrect .reason {
+            color: #fff;
+            background-color: rgba(255,255,255,0.2);
+        }
+
+        /* 결과 화면 */
+        #result-screen {
+            display: none;
+        }
+        .score-text {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+        }
+        .btn-restart {
+            background-color: #4caf50;
+            color: white;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="game-screen">
+        <div class="card" id="card">
+            <div id="image-container"></div>
+            <div class="headline" id="headline"></div>
+            <div class="reason" id="reason"></div>
+        </div>
+        <div class="btn-container" id="action-buttons">
+            <button class="btn-real" onclick="checkAnswer(false)">진짜</button>
+            <button class="btn-fake" onclick="checkAnswer(true)">가짜</button>
+        </div>
+        <button class="btn-next" id="next-btn" onclick="nextCard()">다음 뉴스 보기</button>
+    </div>
+
+    <div id="result-screen">
+        <div class="card">
+            <h2>게임 종료!</h2>
+            <div class="score-text" id="score-display"></div>
+            <p>뉴스 속 정보의 진위를 파악하는 능력이 훌륭합니다!</p>
+        </div>
+        <button class="btn-restart" onclick="restartGame()">다시 도전하기</button>
+    </div>
+</div>
+
+<script>
+    // 제공된 JSON 데이터 세트
+    const quizData = [
+        {
+            "headline": "[빠따 든 오타니vs은가누]",
+            "isFake": [true],
+            "reason": "[오타니는 야구 선수여서 싸우지 않는다.]",
+            "image": "[Gemini_Generated_Image_o4rc25o4rc25o4rc.png]"
+        },
+        {
+            "headline": "[박승수 김세리 결혼]",
+            "isFake": [true],
+            "reason": "[AI가 만들어낸 기사입니다]",
+            "image": "[박승수 박세리 결혼.png]"
+        },
+        {
+            "headline": "[화성 묻지마 폭행]",
+            "isFake": [false],
+            "reason": "[실제 기사입니다.]",
+            "image": "[묻지마 폭행.png]"
+        }
+    ];
+
+    let currentIndex = 0;
+    let score = 0;
+
+    const cardEl = document.getElementById('card');
+    const imageContainerEl = document.getElementById('image-container');
+    const headlineEl = document.getElementById('headline');
+    const reasonEl = document.getElementById('reason');
+    const actionButtonsEl = document.getElementById('action-buttons');
+    const nextBtnEl = document.getElementById('next-btn');
+    const gameScreenEl = document.getElementById('game-screen');
+    const resultScreenEl = document.getElementById('result-screen');
+    const scoreDisplayEl = document.getElementById('score-display');
+
+    // 게임 시작 및 카드 로드
+    function loadCard() {
+        // 스타일 초기화
+        cardEl.className = 'card';
+        reasonEl.style.display = 'none';
+        actionButtonsEl.style.display = 'flex';
+        nextBtnEl.style.display = 'none';
+
+        const currentQuiz = quizData[currentIndex];
+
+        // 헤드라인 바인딩
+        headlineEl.innerText = currentQuiz.headline;
+
+        // 이미지 처리 (null 검사 및 대괄호 형태 문자열 예외 처리 포함)
+        imageContainerEl.innerHTML = '';
+        if (currentQuiz.image && currentQuiz.image !== "null" && currentQuiz.image !== "[null]") {
+            // JSON 내부의 [파일명.png] 형태에서 대괄호 제거 후 반영
+            const imgSrc = currentQuiz.image.replace(/[\[\]]/g, '');
+            const imgEl = document.createElement('img');
+            imgEl.src = imgSrc;
+            imgEl.alt = "뉴스 이미지";
+            // 이미지 로드 실패 시 엑박 방지용 처리
+            imgEl.onerror = function() { this.style.display = 'none'; }; 
+            imageContainerEl.appendChild(imgEl);
+        }
+
+        // 해설 바인딩 (대괄호 제거 후 노출)
+        reasonEl.innerText = currentQuiz.reason.replace(/[\[\]]/g, '');
+    }
+
+    // 정답 확인 (사용자가 가짜(true)를 골랐는지, 진짜(false)를 골랐는지)
+    function checkAnswer(userChoice) {
+        const currentQuiz = quizData[currentIndex];
+        // JSON 구조상 isFake가 배열로 되어 있으므로 첫 번째 값을 가져옴
+        const correctAnswer = currentQuiz.isFake[0]; 
+
+        if (userChoice === correctAnswer) {
+            cardEl.classList.add('correct');
+            score++;
+        } else {
+            cardEl.classList.add('incorrect');
+        }
+
+        // 해설 보이기 및 버튼 전환
+        reasonEl.style.display = 'block';
+        actionButtonsEl.style.display = 'none';
+        nextBtnEl.style.display = 'block';
+    }
+
+    // 다음 카드로 이동
+    function nextCard() {
+        currentIndex++;
+        if (currentIndex < quizData.length) {
+            loadCard();
+        } else {
+            showResult();
+        }
+    }
+
+    // 결과 화면 노출
+    function showResult() {
+        gameScreenEl.style.display = 'none';
+        resultScreenEl.style.display = 'block';
+        scoreDisplayEl.innerText = `${quizData.length}개 중 ${score}개 맞혔습니다!`;
+    }
+
+    // 게임 재시작
+    function restartGame() {
+        currentIndex = 0;
+        score = 0;
+        gameScreenEl.style.display = 'block';
+        resultScreenEl.style.display = 'none';
+        loadCard();
+    }
+
+    // 최초 실행
+    loadCard();
+</script>
+
+</body>
+</html>
+
